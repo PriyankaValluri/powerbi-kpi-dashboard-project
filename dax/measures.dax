@@ -1,0 +1,103 @@
+// ============================================================
+// Power BI KPI Dashboard - DAX measures
+// I keep every KPI as a measure (not a calculated column) so it
+// responds to slicers. Definitions match docs/kpi_definitions.md
+// and the Python check in src/kpi_engine.py.
+//
+// One rule everywhere: returned rows (is_return = 1) never count
+// as sales. They only appear in Return Rate %.
+// ============================================================
+
+// ---- Date table (create first, then mark as date table) ----
+// Time intelligence measures below need a continuous, marked
+// date table. This is the one I use:
+//
+// dim_date =
+// ADDCOLUMNS (
+//     CALENDAR ( DATE ( 2024, 1, 1 ), DATE ( 2025, 12, 31 ) ),
+//     "year", YEAR ( [Date] ),
+//     "month", MONTH ( [Date] ),
+//     "month_name", FORMAT ( [Date], "mmmm" ),
+//     "year_month", FORMAT ( [Date], "yyyy-mm" )
+// )
+// Then: Table tools -> Mark as date table -> date column [Date].
+// Relationship: dim_date[Date] -> fact_sales[order_date].
+
+// ---- Base measures ----
+
+Total Sales =
+// Net sales after discount, returns excluded.
+CALCULATE (
+    SUMX (
+        fact_sales,
+        fact_sales[quantity] * fact_sales[unit_price]
+            * ( 1 - fact_sales[discount_pct] )
+    ),
+    fact_sales[is_return] = 0
+)
+
+Total Cost =
+CALCULATE (
+    SUMX ( fact_sales, fact_sales[quantity] * fact_sales[unit_cost] ),
+    fact_sales[is_return] = 0
+)
+
+Orders =
+// Distinct orders, not rows - one order can have several lines.
+CALCULATE (
+    DISTINCTCOUNT ( fact_sales[order_id] ),
+    fact_sales[is_return] = 0
+)
+
+Average Order Value =
+// DIVIDE returns blank instead of an error when there are no orders.
+DIVIDE ( [Total Sales], [Orders] )
+
+Gross Margin % =
+// Returns a ratio like 0.468 - format the measure as % in the model.
+// I do not multiply by 100 here; formatting is the model's job.
+DIVIDE ( [Total Sales] - [Total Cost], [Total Sales] )
+
+Return Rate % =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( fact_sales ), fact_sales[is_return] = 1 ),
+    COUNTROWS ( fact_sales )
+)
+
+// ---- Time intelligence (needs the marked date table) ----
+
+Sales Last Year =
+CALCULATE ( [Total Sales], SAMEPERIODLASTYEAR ( dim_date[Date] ) )
+
+YoY Growth % =
+DIVIDE ( [Total Sales] - [Sales Last Year], [Sales Last Year] )
+
+Sales MTD =
+TOTALMTD ( [Total Sales], dim_date[Date] )
+
+Sales YTD =
+TOTALYTD ( [Total Sales], dim_date[Date] )
+
+// ---- Target ----
+
+Sales Target =
+// Target table is monthly and joins via dim_date[year_month],
+// so this sums only the months in the current filter context.
+// Comparing YTD actual to a full-year target would mislead.
+SUM ( fact_targets[sales_target] )
+
+Sales vs Target % =
+DIVIDE ( [Total Sales], [Sales Target] )
+
+// ---- Product ----
+
+Top Product =
+// Name of the product with the highest sales in the current
+// filter context (so slicers change the answer, as they should).
+VAR TopRow =
+    TOPN ( 1, VALUES ( dim_product[product_name] ), [Total Sales], DESC )
+RETURN
+    MAXX ( TopRow, dim_product[product_name] )
+
+Top Product Sales =
+MAXX ( VALUES ( dim_product[product_name] ), [Total Sales] )
