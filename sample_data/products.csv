@@ -1,0 +1,9 @@
+product_id,product_name,category,subcategory,list_price,unit_cost
+P001,Wireless Headphones,Electronics,Audio,79.99,44.0
+P002,Smart Watch,Electronics,Wearables,149.99,86.0
+P003,Running Shoes,Apparel,Footwear,119.99,58.0
+P004,Cotton T-Shirt,Apparel,Clothing,24.99,9.5
+P005,Coffee Maker,Home,Kitchen,89.99,47.0
+P006,Desk Lamp,Home,Lighting,39.99,17.5
+P007,Yoga Mat,Fitness,Accessories,34.99,14.0
+P008,Water Bottle,Fitness,Accessories,19.99,7.25
